@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>LTX 电影墙 v1.3.6</title>
+<title>LTX 电影墙 v1.3.7</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--panel2:#242832;--line:#303541;--text:#e8eaf0;--muted:#9ba3b2;--accent:#e2b65d;--green:#63c69a}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans SC",sans-serif}
@@ -35,7 +35,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
 </head>
 <body>
 <header>
- <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.6</span></div><div class="status" id="status">尚未导入数据</div></div>
+ <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.7</span></div><div class="status" id="status">尚未导入数据</div></div>
  <div class="tools"><input id="search" class="search" placeholder="搜索番号 / 片名 / 演员" autocomplete="off"><button class="btn" id="filterBtn" type="button">筛选</button><button class="btn" id="menuBtn" type="button" onclick="window.ltxOpenManager && window.ltxOpenManager()">数据管理</button></div>
  <div class="filters">
   <button class="chip active" data-sort="default">全部</button><button class="chip" data-sort="recent">最新收录</button><button class="chip" data-sort="date">发行日期</button><button class="chip" data-sort="rating">评分优先</button><button class="chip" data-sort="az">番号排序</button>
@@ -56,10 +56,10 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
  <div class="summary"><span id="count">0 条记录</span><span id="loaded">等待导入 CSV</span></div>
  <section class="grid" id="grid"></section><div id="sentinel">导入 CSV 后显示影片</div>
 </main>
-<footer>LTX 电影墙 v1.3.6 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
+<footer>LTX 电影墙 v1.3.7 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
 <dialog id="detail"><div class="close-row"><button class="btn" id="closeDetail">关闭 ✕</button></div><div id="detailContent"></div></dialog>
 <div class="panel" id="manager"><div class="panel-box">
- <h3>数据管理 <span class="version">v1.3.6</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
+ <h3>数据管理 <span class="version">v1.3.7</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
  <div class="panel-actions">
   <label class="file-label">导入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden></label>
   <label class="file-label">导入 JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden></label>
@@ -81,7 +81,41 @@ const $=id=>document.getElementById(id);
 function setStatus(s){$('status').textContent=s}
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'code'});if(!d.objectStoreNames.contains(META))d.createObjectStore(META,{keyPath:'key'})};req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=()=>reject(req.error)})}
 function tx(store,mode='readonly'){return db.transaction(store,mode).objectStore(store)}
-function getAll(){return new Promise((resolve,reject)=>{const r=tx(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)})}
+async function getAll(){
+ const output=[];
+ let lastKey=null,finished=false,batchNo=0;
+ const batchSize=500;
+ while(!finished){
+  const result=await new Promise((resolve,reject)=>{
+   const transaction=db.transaction(STORE,'readonly');
+   const store=transaction.objectStore(STORE);
+   const range=lastKey===null?undefined:IDBKeyRange.lowerBound(lastKey,true);
+   const request=store.openCursor(range);
+   const items=[];
+   let nextKey=lastKey,done=false;
+   request.onsuccess=()=>{
+    const cursor=request.result;
+    if(!cursor){done=true;return}
+    items.push(cursor.value);
+    nextKey=cursor.key;
+    if(items.length<batchSize)cursor.continue();
+   };
+   request.onerror=()=>reject(request.error||new Error('读取本地数据库失败'));
+   transaction.oncomplete=()=>resolve({items,nextKey,done});
+   transaction.onerror=()=>reject(transaction.error||new Error('读取事务失败'));
+   transaction.onabort=()=>reject(transaction.error||new Error('读取事务中止'));
+  });
+  if(result.items.length)output.push(...result.items);
+  lastKey=result.nextKey;
+  finished=result.done||result.items.length===0;
+  batchNo++;
+  const status=$('managerStatus');
+  if(status)status.textContent='正在分批读取本地记录：'+output.length.toLocaleString()+' 条';
+  else if($('status'))$('status').textContent='正在分批读取本地记录：'+output.length.toLocaleString()+' 条';
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ return output;
+}
 function setMeta(key,value){return new Promise((resolve,reject)=>{const r=tx(META,'readwrite').put({key,value});r.onsuccess=resolve;r.onerror=()=>reject(r.error)})}
 function getMeta(key){return new Promise(resolve=>{const r=tx(META).get(key);r.onsuccess=()=>resolve(r.result?.value);r.onerror=()=>resolve(null)})}
 function parseCSV(text){
