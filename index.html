@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>LTX 电影墙 v1.3.2</title>
+<title>LTX 电影墙 v1.3.3</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--panel2:#242832;--line:#303541;--text:#e8eaf0;--muted:#9ba3b2;--accent:#e2b65d;--green:#63c69a}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans SC",sans-serif}
@@ -35,7 +35,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
 </head>
 <body>
 <header>
- <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.2</span></div><div class="status" id="status">尚未导入数据</div></div>
+ <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.3</span></div><div class="status" id="status">尚未导入数据</div></div>
  <div class="tools"><input id="search" class="search" placeholder="搜索番号 / 片名 / 演员" autocomplete="off"><button class="btn" id="filterBtn" type="button">筛选</button><button class="btn" id="menuBtn" type="button" onclick="window.ltxOpenManager && window.ltxOpenManager()">数据管理</button></div>
  <div class="filters">
   <button class="chip active" data-sort="default">全部</button><button class="chip" data-sort="recent">最新收录</button><button class="chip" data-sort="date">发行日期</button><button class="chip" data-sort="rating">评分优先</button><button class="chip" data-sort="az">番号排序</button>
@@ -56,10 +56,10 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
  <div class="summary"><span id="count">0 条记录</span><span id="loaded">等待导入 CSV</span></div>
  <section class="grid" id="grid"></section><div id="sentinel">导入 CSV 后显示影片</div>
 </main>
-<footer>LTX 电影墙 v1.3.2 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
+<footer>LTX 电影墙 v1.3.3 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
 <dialog id="detail"><div class="close-row"><button class="btn" id="closeDetail">关闭 ✕</button></div><div id="detailContent"></div></dialog>
 <div class="panel" id="manager"><div class="panel-box">
- <h3>数据管理 <span class="version">v1.3.2</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
+ <h3>数据管理 <span class="version">v1.3.3</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
  <div class="panel-actions">
   <label class="file-label">导入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden></label>
   <label class="file-label">导入 JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden></label>
@@ -106,17 +106,43 @@ async function parseCSVAsync(text,onProgress){
  for(let i=0;i<rows.length;i++){const r=rows[i];if(!r.some(x=>x.trim()))continue;const o={};headers.forEach((h,j)=>o[h]=(r[j]??'').trim());if(!o.code){invalid++;continue}const code=o.code.trim();if(byCode.has(code))duplicates++;byCode.set(code,{...o,code});if(i%4000===0)await new Promise(resolve=>setTimeout(resolve,0))}
  return {rows:[...byCode.values()],invalid,duplicates};
 }
+async function waitForTransaction(transaction,label){
+ return new Promise((resolve,reject)=>{
+  let settled=false;
+  const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timer);error?reject(error):resolve()};
+  const timer=setTimeout(()=>{try{transaction.abort()}catch(e){}finish(new Error(label+'超过30秒未完成，已中止本批写入'))},30000);
+  transaction.oncomplete=()=>finish();
+  transaction.onabort=()=>finish(new Error(label+'失败：'+(transaction.error?.message||'IndexedDB事务中止')));
+  transaction.onerror=()=>finish(new Error(label+'失败：'+(transaction.error?.message||'IndexedDB写入错误')));
+ });
+}
 async function importRows(rows,replace=false){
- if(replace){const clear=tx(STORE,'readwrite');clear.clear();await new Promise((resolve,reject)=>{clear.transaction.oncomplete=resolve;clear.transaction.onerror=()=>reject(clear.transaction.error)});}
- const batchSize=500;
- for(let base=0;base<rows.length;base+=batchSize){
-  const store=tx(STORE,'readwrite');
-  for(let i=base;i<Math.min(base+batchSize,rows.length);i++){const raw=rows[i];if(!raw.code)continue;const item={};fields.forEach(f=>item[f]=raw[f]??'');store.put(item)}
-  await new Promise((resolve,reject)=>{store.transaction.oncomplete=resolve;store.transaction.onerror=()=>reject(store.transaction.error)});
-  $('managerStatus').textContent=`正在写入本地数据库：${Math.min(base+batchSize,rows.length).toLocaleString()}/${rows.length.toLocaleString()} 条`;
+ if(replace){
+  $('managerStatus').textContent='正在清理旧数据…';
+  const clearTx=db.transaction(STORE,'readwrite');
+  const clearDone=waitForTransaction(clearTx,'清理旧数据');
+  clearTx.objectStore(STORE).clear();
+  await clearDone;
+ }
+ const batchSize=100;
+ const total=rows.length;
+ for(let base=0;base<total;base+=batchSize){
+  const end=Math.min(base+batchSize,total);
+  const transaction=db.transaction(STORE,'readwrite');
+  const done=waitForTransaction(transaction,'第 '+(Math.floor(base/batchSize)+1)+' 批数据库写入');
+  const store=transaction.objectStore(STORE);
+  for(let i=base;i<end;i++){
+   const raw=rows[i];if(!raw.code)continue;
+   const item={};fields.forEach(f=>item[f]=raw[f]??'');
+   store.put(item);
+  }
+  $('managerStatus').textContent=`正在写入本地数据库：${end.toLocaleString()}/${total.toLocaleString()} 条（${(end/Math.max(total,1)*100).toFixed(1)}%）`;
+  await done;
   await new Promise(resolve=>setTimeout(resolve,0));
  }
- allItems=await getAll();refresh();
+ $('managerStatus').textContent='数据库写入完成，正在刷新影片列表…';
+ allItems=await getAll();
+ refresh();
 }
 function refresh(){
  filtered=allItems.filter(x=>{
