@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>LTX 电影墙 v1.3.8</title>
+<title>LTX 电影墙 v1.3.9</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--panel2:#242832;--line:#303541;--text:#e8eaf0;--muted:#9ba3b2;--accent:#e2b65d;--green:#63c69a}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans SC",sans-serif}
@@ -35,7 +35,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
 </head>
 <body>
 <header>
- <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.8</span></div><div class="status" id="status">尚未导入数据</div></div>
+ <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.9</span></div><div class="status" id="status">尚未导入数据</div></div>
  <div class="tools"><input id="search" class="search" placeholder="搜索番号 / 片名 / 演员" autocomplete="off"><button class="btn" id="filterBtn" type="button">筛选</button><button class="btn" id="menuBtn" type="button" onclick="window.ltxOpenManager && window.ltxOpenManager()">数据管理</button></div>
  <div class="filters">
   <button class="chip active" data-sort="default">全部</button><button class="chip" data-sort="recent">最新收录</button><button class="chip" data-sort="date">发行日期</button><button class="chip" data-sort="rating">评分优先</button><button class="chip" data-sort="az">番号排序</button>
@@ -56,17 +56,17 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
  <div class="summary"><span id="count">0 条记录</span><span id="loaded">等待导入 CSV</span></div>
  <section class="grid" id="grid"></section><div id="sentinel">导入 CSV 后显示影片</div>
 </main>
-<footer>LTX 电影墙 v1.3.8 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
+<footer>LTX 电影墙 v1.3.9 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
 <dialog id="detail"><div class="close-row"><button class="btn" id="closeDetail">关闭 ✕</button></div><div id="detailContent"></div></dialog>
 <div class="panel" id="manager"><div class="panel-box">
- <h3>数据管理 <span class="version">v1.3.8</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
+ <h3>数据管理 <span class="version">v1.3.9</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
  <div class="panel-actions">
   <label class="file-label">导入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden></label>
   <label class="file-label">导入 JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden></label>
   <button class="btn primary" id="syncBtn">从 GitHub 同步</button>
   <button class="btn" id="exportBtn">导出 JSON 备份</button>
   <button class="btn" id="clearBtn">清空本地数据</button>
-  <button class="btn" id="closeManager" type="button" onclick="window.ltxCloseManager && window.ltxCloseManager()">关闭</button>
+  <button class="btn" id="closeManager" type="button">关闭</button>
  </div>
  <p id="managerStatus">首次使用请导入 CSV，或点击“从 GitHub 同步”。数据保存在当前浏览器的 IndexedDB 中。</p><div class="sync-report" id="syncReport">上次同步：尚无记录</div>
  </div></div>
@@ -177,12 +177,11 @@ async function importRows(rows,replace=false){
  $('managerStatus').textContent='影片列表刷新完成：'+allItems.length.toLocaleString()+' 条记录。';
 }
 async function refreshAfterImport(){
- const source=allItems, result=[];
+ const source=allItems,result=[];
  const q=String(query||'').toLowerCase();
  const actor=String(advanced.actor||'').toLowerCase();
  const maker=String(advanced.maker||'').toLowerCase();
- const total=source.length, batchSize=500;
- const pause=()=>new Promise(resolve=>setTimeout(resolve,20));
+ const total=source.length,batchSize=250;
  for(let base=0;base<total;base+=batchSize){
   const end=Math.min(base+batchSize,total);
   for(let i=base;i<end;i++){
@@ -190,9 +189,7 @@ async function refreshAfterImport(){
    if(q){
     const values=[x.code,x.title,x.title_zh,x.actors,x.maker,x.director];
     let matched=false;
-    for(let j=0;j<values.length;j++){
-     if(String(values[j]||'').toLowerCase().includes(q)){matched=true;break}
-    }
+    for(let j=0;j<values.length;j++){if(String(values[j]||'').toLowerCase().includes(q)){matched=true;break}}
     if(!matched)continue;
    }
    if(actor&&!String(x.actors||'').toLowerCase().includes(actor))continue;
@@ -207,18 +204,15 @@ async function refreshAfterImport(){
    result.push(x);
   }
   $('managerStatus').textContent='正在整理影片列表：'+end.toLocaleString()+'/'+total.toLocaleString()+' 条（分批处理）';
-  await pause();
+  await new Promise(resolve=>setTimeout(resolve,0));
  }
  filtered=result;
- $('managerStatus').textContent='影片筛选完成：'+filtered.length.toLocaleString()+' 条，正在分批排序…';
- await sortRecordsInChunks(filtered,sortMode);
- $('managerStatus').textContent='排序完成，正在显示影片…';
+ $('managerStatus').textContent='筛选完成：'+filtered.length.toLocaleString()+' 条，正在显示影片（导入时暂不排序）…';
  shown=0;$('grid').innerHTML='';
  $('count').textContent=filtered.length.toLocaleString()+' 条记录'+(filtered.length!==allItems.length?'（筛选后）':'');
  $('loaded').textContent=allItems.length?'资料库 '+allItems.length.toLocaleString()+' 条':'等待导入 CSV';
- renderMore();
+ await renderMoreInChunks();
 }
-
 async function sortRecordsInChunks(items,mode){
  if(mode==='default'||items.length<2)return;
  const keyOf=item=>{
@@ -291,6 +285,21 @@ function renderMore(){
  $('sentinel').textContent=shown<filtered.length?'向下滚动加载更多':(filtered.length?'已显示全部记录':'没有找到匹配记录');
  if(!filtered.length)$('grid').innerHTML='<div class="empty">没有记录。请导入 CSV，或调整搜索条件。</div>';
 }
+
+async function renderMoreInChunks(){
+ const end=Math.min(PAGE_SIZE,filtered.length);
+ $('sentinel').textContent=filtered.length?'正在显示首批影片…':'没有找到匹配记录';
+ for(let base=0;base<end;base+=10){
+  const stop=Math.min(base+10,end),frag=document.createDocumentFragment();
+  for(let i=base;i<stop;i++)frag.append(card(filtered[i]));
+  $('grid').append(frag);shown=stop;
+  $('managerStatus').textContent='正在显示影片：'+shown.toLocaleString()+'/'+filtered.length.toLocaleString();
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ $('sentinel').textContent=shown<filtered.length?'向下滚动加载更多':(filtered.length?'已显示全部记录':'没有找到匹配记录');
+ if(!filtered.length)$('grid').innerHTML='<div class="empty">没有记录。请导入 CSV，或调整搜索条件。</div>';
+}
+
 function splitLinks(value){const raw=String(value||'').trim();if(!raw)return[];const re=/(?:ed2k:\/\/|magnet:\?|https?:\/\/)/gi;const starts=[...raw.matchAll(re)].map(m=>m.index);if(!starts.length)return[raw];return starts.map((start,i)=>raw.slice(start,starts[i+1]??raw.length).trim().replace(/[;,\s]+$/,'')).filter(Boolean)}
 function showDetail(x){
  const root=$('detailContent');root.innerHTML='';
@@ -313,7 +322,7 @@ function showDetail(x){
  root.append(actions);$('detail').showModal();
 }
 $('closeDetail').onclick=()=>$('detail').close();
-window.ltxOpenManager=()=>{const p=document.getElementById('manager');if(p)p.classList.add('show');if(typeof updateSyncReport==='function')updateSyncReport()};window.ltxCloseManager=()=>{const p=document.getElementById('manager');if(p)p.classList.remove('show')};$('menuBtn').addEventListener('click',window.ltxOpenManager);$('closeManager').addEventListener('click',window.ltxCloseManager);
+window.ltxOpenManager=()=>{const p=document.getElementById('manager');if(p)p.classList.add('show');if(typeof updateSyncReport==='function')updateSyncReport()};window.ltxCloseManager=()=>{const p=document.getElementById('manager');if(p)p.classList.remove('show')};$('menuBtn').addEventListener('click',window.ltxOpenManager);$('closeManager').onclick=()=>{const p=$('manager');if(p)p.classList.remove('show')};
 $('manager').addEventListener('click',e=>{if(e.target===$('manager'))$('manager').classList.remove('show')});
 $('search').addEventListener('input',e=>{query=e.target.value.trim();refresh()});
 $('filterBtn').onclick=()=>$('filterPanel').classList.toggle('show');
@@ -352,14 +361,39 @@ $('clearBtn').onclick=async()=>{
  catch(err){$('managerStatus').textContent='清理失败：'+err.message}
  finally{b.disabled=false}
 };
-$('syncBtn').onclick=async()=>{const b=$('syncBtn');b.disabled=true;b.textContent='正在下载 CSV…';$('managerStatus').textContent='正在连接 GitHub 并读取最新 CSV，请保持页面打开。';try{
- const res=await fetch(CSV_URL,{cache:'no-store'});if(!res.ok)throw Error(`GitHub 返回 ${res.status}`);const text=await res.text();const parsed=await parseCSVAsync(text,(n,total)=>{$('managerStatus').textContent=`正在解析 CSV：${(n/total*100).toFixed(0)}%`});const rows=parsed.rows;if(!rows.length)throw Error('CSV 没有读取到有效记录');
- const existing=new Map(allItems.map(x=>[x.code,x]));let added=0,updated=0,unchanged=0;const normalized=[];
- for(let i=0;i<rows.length;i++){const raw=rows[i],item={};fields.forEach(f=>item[f]=raw[f]??'');const old=existing.get(item.code);if(!old){added++;normalized.push(item)}else{const changed=fields.some(f=>String(old[f]??'')!==String(item[f]??''));if(changed){updated++;normalized.push(item)}else unchanged++}if(i%3000===0){$('managerStatus').textContent=`正在比对更新：${i.toLocaleString()}/${rows.length.toLocaleString()} 条`;await new Promise(resolve=>setTimeout(resolve,0));}}
- if(normalized.length)await importRows(normalized,false);const stats={'新增':added,'更新':updated,'未变化':unchanged,'异常行':parsed.invalid,'重复番号':parsed.duplicates};await setMeta('lastSync',new Date().toISOString());await setMeta('lastSyncStats',stats);await setMeta('source','GitHub CSV');setStatus(`${allItems.length.toLocaleString()} 条`);
- $('managerStatus').textContent=`同步完成：上游读取 ${rows.length.toLocaleString()} 条；新增 ${added} 条，更新 ${updated} 条，未变化 ${unchanged} 条；无番号行 ${parsed.invalid} 条，重复番号 ${parsed.duplicates} 条。当前本地共 ${allItems.length.toLocaleString()} 条。`;
- await updateSyncReport(stats);b.textContent='同步完成';
- }catch(err){$('managerStatus').textContent='同步失败：'+err.message+'。本次不会清空现有资料，可稍后重试或导入 CSV。';b.textContent='同步失败'}finally{b.disabled=false;setTimeout(()=>b.textContent='从 GitHub 同步',2500)}};
+$('syncBtn').onclick=async()=>{
+ const b=$('syncBtn');b.disabled=true;b.textContent='正在下载 CSV…';
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),60000);
+ try{
+  $('managerStatus').textContent='正在连接 GitHub 并读取最新 CSV，请保持页面打开。';
+  const res=await fetch(CSV_URL,{cache:'no-store',signal:controller.signal});
+  if(!res.ok)throw Error(`GitHub 返回 ${res.status}`);
+  b.textContent='正在解析 CSV…';
+  const text=await res.text();
+  const parsed=await parseCSVAsync(text,(n,total)=>{$('managerStatus').textContent=`正在解析 CSV：${(n/total*100).toFixed(0)}%`});
+  const rows=parsed.rows;if(!rows.length)throw Error('CSV 没有读取到有效记录');
+  const existing=new Map(allItems.map(x=>[x.code,x]));
+  let added=0,updated=0,unchanged=0;const normalized=[];
+  for(let i=0;i<rows.length;i++){
+   const raw=rows[i],item={};fields.forEach(f=>item[f]=raw[f]??'');
+   const old=existing.get(item.code);
+   if(!old){added++;normalized.push(item)}
+   else{const changed=fields.some(f=>String(old[f]??'')!==String(item[f]??''));if(changed){updated++;normalized.push(item)}else unchanged++}
+   if(i%500===0){$('managerStatus').textContent=`正在比对更新：${i.toLocaleString()}/${rows.length.toLocaleString()} 条`;await new Promise(resolve=>setTimeout(resolve,0))}
+  }
+  b.textContent='正在写入数据库…';
+  if(normalized.length)await importRows(normalized,false);
+  const stats={'新增':added,'更新':updated,'未变化':unchanged,'异常行':parsed.invalid,'重复番号':parsed.duplicates};
+  await setMeta('lastSync',new Date().toISOString());await setMeta('lastSyncStats',stats);await setMeta('source','GitHub CSV');
+  setStatus(`${allItems.length.toLocaleString()} 条`);
+  $('managerStatus').textContent=`同步完成：上游读取 ${rows.length.toLocaleString()} 条；新增 ${added} 条，更新 ${updated} 条，未变化 ${unchanged} 条；无番号行 ${parsed.invalid} 条，重复番号 ${parsed.duplicates} 条。当前本地共 ${allItems.length.toLocaleString()} 条。`;
+  await updateSyncReport(stats);
+ }catch(err){
+  $('managerStatus').textContent=(err.name==='AbortError'?'同步超时：':'同步失败：')+err.message+'。本次不会清空现有资料，可稍后重试。';
+ }finally{
+  clearTimeout(timeout);b.disabled=false;b.textContent='从 GitHub 同步';
+ }
+};
 if('IntersectionObserver' in window){const sentinelObserver=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&shown<filtered.length)renderMore()},{rootMargin:'500px'});sentinelObserver.observe($('sentinel'));}else{$('sentinel').addEventListener('click',()=>{if(shown<filtered.length)renderMore()});}
 (async()=>{try{await openDB();allItems=await getAll();await updateSyncReport();refresh();if(allItems.length){setStatus(`${allItems.length.toLocaleString()} 条`);$('loaded').textContent=`本地已有 ${allItems.length.toLocaleString()} 条记录`}else setStatus('尚未导入数据')}catch(e){setStatus('本地数据库不可用');$('sentinel').textContent='当前浏览器不支持 IndexedDB'}})();
 setTimeout(()=>{if(document.documentElement.dataset.ltx115Script!=='loaded'){const w=document.getElementById('mw115-install-warning');if(w)w.style.display='block'}},1800);
