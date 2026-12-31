@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>LTX 电影墙 v1.3.4</title>
+<title>LTX 电影墙 v1.3.5</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--panel2:#242832;--line:#303541;--text:#e8eaf0;--muted:#9ba3b2;--accent:#e2b65d;--green:#63c69a}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans SC",sans-serif}
@@ -35,7 +35,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
 </head>
 <body>
 <header>
- <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.4</span></div><div class="status" id="status">尚未导入数据</div></div>
+ <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.5</span></div><div class="status" id="status">尚未导入数据</div></div>
  <div class="tools"><input id="search" class="search" placeholder="搜索番号 / 片名 / 演员" autocomplete="off"><button class="btn" id="filterBtn" type="button">筛选</button><button class="btn" id="menuBtn" type="button" onclick="window.ltxOpenManager && window.ltxOpenManager()">数据管理</button></div>
  <div class="filters">
   <button class="chip active" data-sort="default">全部</button><button class="chip" data-sort="recent">最新收录</button><button class="chip" data-sort="date">发行日期</button><button class="chip" data-sort="rating">评分优先</button><button class="chip" data-sort="az">番号排序</button>
@@ -56,10 +56,10 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
  <div class="summary"><span id="count">0 条记录</span><span id="loaded">等待导入 CSV</span></div>
  <section class="grid" id="grid"></section><div id="sentinel">导入 CSV 后显示影片</div>
 </main>
-<footer>LTX 电影墙 v1.3.4 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
+<footer>LTX 电影墙 v1.3.5 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
 <dialog id="detail"><div class="close-row"><button class="btn" id="closeDetail">关闭 ✕</button></div><div id="detailContent"></div></dialog>
 <div class="panel" id="manager"><div class="panel-box">
- <h3>数据管理 <span class="version">v1.3.4</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
+ <h3>数据管理 <span class="version">v1.3.5</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
  <div class="panel-actions">
   <label class="file-label">导入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden></label>
   <label class="file-label">导入 JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden></label>
@@ -136,9 +136,43 @@ async function importRows(rows,replace=false){
   await done;
   await new Promise(resolve=>setTimeout(resolve,0));
  }
- $('managerStatus').textContent='数据库写入完成，正在刷新影片列表…';
+ $('managerStatus').textContent='数据库写入已完成，正在读取本地记录…';
  allItems=await getAll();
- refresh();
+ $('managerStatus').textContent='本地读取完成：'+allItems.length.toLocaleString()+' 条，正在分批整理影片列表…';
+ await refreshAfterImport();
+ $('managerStatus').textContent='影片列表刷新完成：'+allItems.length.toLocaleString()+' 条记录。';
+}
+async function refreshAfterImport(){
+ const source=allItems, result=[];
+ const q=query.toLowerCase(), actor=advanced.actor.toLowerCase(), maker=advanced.maker.toLowerCase();
+ for(let base=0;base<source.length;base+=3000){
+  const end=Math.min(base+3000,source.length);
+  for(let i=base;i<end;i++){
+   const x=source[i];
+   if(q&&![x.code,x.title,x.title_zh,x.actors,x.maker,x.director].some(v=>String(v||'').toLowerCase().includes(q)))continue;
+   if(actor&&!String(x.actors||'').toLowerCase().includes(actor))continue;
+   if(maker&&!String(x.maker||'').toLowerCase().includes(maker))continue;
+   if(advanced.dateFrom&&(!x.date||x.date<advanced.dateFrom))continue;
+   if(advanced.dateTo&&(!x.date||x.date>advanced.dateTo))continue;
+   if(advanced.score!==''&&(parseFloat(x.score)||0)<Number(advanced.score))continue;
+   if(advanced.cover==='yes'&&!x.cover)continue;
+   if(advanced.cover==='no'&&x.cover)continue;
+   if(advanced.links==='yes'&&!x.links)continue;
+   if(advanced.links==='no'&&x.links)continue;
+   result.push(x);
+  }
+  $('managerStatus').textContent='正在整理影片列表：'+end.toLocaleString()+'/'+source.length.toLocaleString()+' 条';
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ filtered=result;
+ if(sortMode==='recent')filtered.sort((a,b)=>(b.added_at||'').localeCompare(a.added_at||''));
+ if(sortMode==='date')filtered.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ if(sortMode==='rating')filtered.sort((a,b)=>(parseFloat(b.score)||0)-(parseFloat(a.score)||0));
+ if(sortMode==='az')filtered.sort((a,b)=>(a.code||'').localeCompare(b.code||''));
+ shown=0;$('grid').innerHTML='';
+ $('count').textContent=filtered.length.toLocaleString()+' 条记录'+(filtered.length!==allItems.length?'（筛选后）':'');
+ $('loaded').textContent=allItems.length?'资料库 '+allItems.length.toLocaleString()+' 条':'等待导入 CSV';
+ renderMore();
 }
 function refresh(){
  filtered=allItems.filter(x=>{
