@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>LTX 电影墙 v1.3.3</title>
+<title>LTX 电影墙 v1.3.4</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--panel2:#242832;--line:#303541;--text:#e8eaf0;--muted:#9ba3b2;--accent:#e2b65d;--green:#63c69a}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans SC",sans-serif}
@@ -35,7 +35,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
 </head>
 <body>
 <header>
- <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.3</span></div><div class="status" id="status">尚未导入数据</div></div>
+ <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.4</span></div><div class="status" id="status">尚未导入数据</div></div>
  <div class="tools"><input id="search" class="search" placeholder="搜索番号 / 片名 / 演员" autocomplete="off"><button class="btn" id="filterBtn" type="button">筛选</button><button class="btn" id="menuBtn" type="button" onclick="window.ltxOpenManager && window.ltxOpenManager()">数据管理</button></div>
  <div class="filters">
   <button class="chip active" data-sort="default">全部</button><button class="chip" data-sort="recent">最新收录</button><button class="chip" data-sort="date">发行日期</button><button class="chip" data-sort="rating">评分优先</button><button class="chip" data-sort="az">番号排序</button>
@@ -56,10 +56,10 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
  <div class="summary"><span id="count">0 条记录</span><span id="loaded">等待导入 CSV</span></div>
  <section class="grid" id="grid"></section><div id="sentinel">导入 CSV 后显示影片</div>
 </main>
-<footer>LTX 电影墙 v1.3.3 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
+<footer>LTX 电影墙 v1.3.4 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
 <dialog id="detail"><div class="close-row"><button class="btn" id="closeDetail">关闭 ✕</button></div><div id="detailContent"></div></dialog>
 <div class="panel" id="manager"><div class="panel-box">
- <h3>数据管理 <span class="version">v1.3.3</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
+ <h3>数据管理 <span class="version">v1.3.4</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
  <div class="panel-actions">
   <label class="file-label">导入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden></label>
   <label class="file-label">导入 JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden></label>
@@ -118,11 +118,7 @@ async function waitForTransaction(transaction,label){
 }
 async function importRows(rows,replace=false){
  if(replace){
-  $('managerStatus').textContent='正在清理旧数据…';
-  const clearTx=db.transaction(STORE,'readwrite');
-  const clearDone=waitForTransaction(clearTx,'清理旧数据');
-  clearTx.objectStore(STORE).clear();
-  await clearDone;
+  await clearLocalItems();
  }
  const batchSize=100;
  const total=rows.length;
@@ -213,7 +209,31 @@ $('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const
 $('jsonFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data))throw Error('JSON 顶层必须是数组');await importRows(data,true);setStatus(`${allItems.length.toLocaleString()} 条`);$('managerStatus').textContent='JSON 导入完成';$('manager').classList.remove('show')}catch(err){alert('JSON 导入失败：'+err.message)}e.target.value=''};
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(allItems,null,2)],{type:'application/json;charset=utf-8'});download(blob,'ltx_catalogue_backup.json')};
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
-$('clearBtn').onclick=async()=>{if(!confirm('确定清空本地全部影片数据？此操作不可撤销。'))return;const s=tx(STORE,'readwrite');s.clear();s.transaction.oncomplete=async()=>{allItems=[];refresh();setStatus('尚未导入数据');$('managerStatus').textContent='本地数据已清空'}};
+async function clearLocalItems(){
+ if(!db)throw new Error('数据库尚未打开');
+ $('managerStatus').textContent='正在清理本地旧数据…';
+ await new Promise((resolve,reject)=>{
+  let settled=false;
+  const transaction=db.transaction([STORE],'readwrite');
+  const request=transaction.objectStore(STORE).clear();
+  const timer=setTimeout(()=>{try{transaction.abort()}catch(e){}finish(new Error('清理等待超过30秒，数据库可能正被其他页面占用'))},30000);
+  function finish(error){if(settled)return;settled=true;clearTimeout(timer);error?reject(error):resolve()}
+  request.onerror=()=>finish(new Error('清理请求失败：'+(request.error?.message||'未知错误')));
+  transaction.oncomplete=()=>finish();
+  transaction.onabort=()=>finish(new Error('清理事务已中止：'+(transaction.error?.message||'未知原因')));
+  transaction.onerror=()=>finish(new Error('清理事务出错：'+(transaction.error?.message||'未知错误')));
+ });
+ allItems=await getAll();
+ if(allItems.length!==0)throw new Error('清理请求完成，但数据库仍有 '+allItems.length+' 条记录');
+ refresh();setStatus('尚未导入数据');$('loaded').textContent='等待导入 CSV';
+}
+$('clearBtn').onclick=async()=>{
+ if(!confirm('确定清空本地全部影片数据？此操作不可撤销。'))return;
+ const b=$('clearBtn');b.disabled=true;
+ try{await clearLocalItems();$('managerStatus').textContent='清理成功：本地影片数据库已清空（0 条）。'}
+ catch(err){$('managerStatus').textContent='清理失败：'+err.message}
+ finally{b.disabled=false}
+};
 $('syncBtn').onclick=async()=>{const b=$('syncBtn');b.disabled=true;b.textContent='正在下载 CSV…';$('managerStatus').textContent='正在连接 GitHub 并读取最新 CSV，请保持页面打开。';try{
  const res=await fetch(CSV_URL,{cache:'no-store'});if(!res.ok)throw Error(`GitHub 返回 ${res.status}`);const text=await res.text();const parsed=await parseCSVAsync(text,(n,total)=>{$('managerStatus').textContent=`正在解析 CSV：${(n/total*100).toFixed(0)}%`});const rows=parsed.rows;if(!rows.length)throw Error('CSV 没有读取到有效记录');
  const existing=new Map(allItems.map(x=>[x.code,x]));let added=0,updated=0,unchanged=0;const normalized=[];
