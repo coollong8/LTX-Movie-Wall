@@ -92,10 +92,30 @@ function parseCSV(text){
  for(const r of rows){if(!r.some(x=>x.trim()))continue;const o={};headers.forEach((h,i)=>o[h]=(r[i]??'').trim());if(!o.code){invalid++;continue}const code=o.code.trim();if(byCode.has(code))duplicates++;byCode.set(code,{...o,code})}
  return {rows:[...byCode.values()],invalid,duplicates};
 }
+async function parseCSVAsync(text,onProgress){
+ text=text.replace(/^\uFEFF/,'');let rows=[],row=[],cell='',quoted=false;
+ const total=text.length,step=120000;
+ for(let base=0;base<total;base+=step){
+  const end=Math.min(base+step,total);
+  for(let i=base;i<end;i++){const c=text[i],n=text[i+1];if(quoted){if(c==='"'&&n==='"'){cell+='"';i++}else if(c==='"')quoted=false;else cell+=c}else{if(c==='"'&&cell==='')quoted=true;else if(c===','){row.push(cell);cell=''}else if(c==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell=''}else cell+=c}}
+  if(onProgress)onProgress(Math.min(end,total),total);
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ if(cell.length||row.length){row.push(cell.replace(/\r$/,''));rows.push(row)}
+ const headers=(rows.shift()||[]).map(x=>x.trim());let invalid=0,duplicates=0;const byCode=new Map();
+ for(let i=0;i<rows.length;i++){const r=rows[i];if(!r.some(x=>x.trim()))continue;const o={};headers.forEach((h,j)=>o[h]=(r[j]??'').trim());if(!o.code){invalid++;continue}const code=o.code.trim();if(byCode.has(code))duplicates++;byCode.set(code,{...o,code});if(i%4000===0)await new Promise(resolve=>setTimeout(resolve,0))}
+ return {rows:[...byCode.values()],invalid,duplicates};
+}
 async function importRows(rows,replace=false){
- const store=tx(STORE,'readwrite');if(replace)store.clear();
- for(const raw of rows){if(!raw.code)continue;const item={};fields.forEach(f=>item[f]=raw[f]??'');store.put(item)}
- await new Promise((resolve,reject)=>{store.transaction.oncomplete=resolve;store.transaction.onerror=()=>reject(store.transaction.error)});
+ if(replace){const clear=tx(STORE,'readwrite');clear.clear();await new Promise((resolve,reject)=>{clear.transaction.oncomplete=resolve;clear.transaction.onerror=()=>reject(clear.transaction.error)});}
+ const batchSize=500;
+ for(let base=0;base<rows.length;base+=batchSize){
+  const store=tx(STORE,'readwrite');
+  for(let i=base;i<Math.min(base+batchSize,rows.length);i++){const raw=rows[i];if(!raw.code)continue;const item={};fields.forEach(f=>item[f]=raw[f]??'');store.put(item)}
+  await new Promise((resolve,reject)=>{store.transaction.oncomplete=resolve;store.transaction.onerror=()=>reject(store.transaction.error)});
+  $('managerStatus').textContent=`正在写入本地数据库：${Math.min(base+batchSize,rows.length).toLocaleString()}/${rows.length.toLocaleString()} 条`;
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
  allItems=await getAll();refresh();
 }
 function refresh(){
@@ -163,15 +183,15 @@ async function updateSyncReport(extra=null){const last=await getMeta('lastSync')
 $('manager').addEventListener('transitionend',()=>updateSyncReport());
 
 document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));b.classList.add('active');sortMode=b.dataset.sort;refresh()});
-$('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const parsed=parseCSV(await f.text());await importRows(parsed.rows,true);await setMeta('source','local CSV');setStatus(`${allItems.length.toLocaleString()} 条`);$('managerStatus').textContent=`导入完成：${allItems.length.toLocaleString()} 条记录；无番号行 ${parsed.invalid} 条，重复番号 ${parsed.duplicates} 条已合并。14 个字段全部保留。`;$('manager').classList.remove('show')}catch(err){alert('CSV 导入失败：'+err.message)}e.target.value=''};
+$('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const parsed=await parseCSVAsync(await f.text(),(n,total)=>{$('managerStatus').textContent=`正在解析 CSV：${(n/total*100).toFixed(0)}%`});await importRows(parsed.rows,true);await setMeta('source','local CSV');setStatus(`${allItems.length.toLocaleString()} 条`);$('managerStatus').textContent=`导入完成：${allItems.length.toLocaleString()} 条记录；无番号行 ${parsed.invalid} 条，重复番号 ${parsed.duplicates} 条已合并。14 个字段全部保留。`;$('manager').classList.remove('show')}catch(err){alert('CSV 导入失败：'+err.message)}e.target.value=''};
 $('jsonFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data))throw Error('JSON 顶层必须是数组');await importRows(data,true);setStatus(`${allItems.length.toLocaleString()} 条`);$('managerStatus').textContent='JSON 导入完成';$('manager').classList.remove('show')}catch(err){alert('JSON 导入失败：'+err.message)}e.target.value=''};
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(allItems,null,2)],{type:'application/json;charset=utf-8'});download(blob,'ltx_catalogue_backup.json')};
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
 $('clearBtn').onclick=async()=>{if(!confirm('确定清空本地全部影片数据？此操作不可撤销。'))return;const s=tx(STORE,'readwrite');s.clear();s.transaction.oncomplete=async()=>{allItems=[];refresh();setStatus('尚未导入数据');$('managerStatus').textContent='本地数据已清空'}};
 $('syncBtn').onclick=async()=>{const b=$('syncBtn');b.disabled=true;b.textContent='正在下载 CSV…';$('managerStatus').textContent='正在连接 GitHub 并读取最新 CSV，请保持页面打开。';try{
- const res=await fetch(CSV_URL,{cache:'no-store'});if(!res.ok)throw Error(`GitHub 返回 ${res.status}`);const text=await res.text();const parsed=parseCSV(text);const rows=parsed.rows;if(!rows.length)throw Error('CSV 没有读取到有效记录');
+ const res=await fetch(CSV_URL,{cache:'no-store'});if(!res.ok)throw Error(`GitHub 返回 ${res.status}`);const text=await res.text();const parsed=await parseCSVAsync(text,(n,total)=>{$('managerStatus').textContent=`正在解析 CSV：${(n/total*100).toFixed(0)}%`});const rows=parsed.rows;if(!rows.length)throw Error('CSV 没有读取到有效记录');
  const existing=new Map(allItems.map(x=>[x.code,x]));let added=0,updated=0,unchanged=0;const normalized=[];
- for(const raw of rows){const item={};fields.forEach(f=>item[f]=raw[f]??'');const old=existing.get(item.code);if(!old){added++;normalized.push(item)}else{const changed=fields.some(f=>String(old[f]??'')!==String(item[f]??''));if(changed){updated++;normalized.push(item)}else unchanged++}}
+ for(let i=0;i<rows.length;i++){const raw=rows[i],item={};fields.forEach(f=>item[f]=raw[f]??'');const old=existing.get(item.code);if(!old){added++;normalized.push(item)}else{const changed=fields.some(f=>String(old[f]??'')!==String(item[f]??''));if(changed){updated++;normalized.push(item)}else unchanged++}if(i%3000===0){$('managerStatus').textContent=`正在比对更新：${i.toLocaleString()}/${rows.length.toLocaleString()} 条`;await new Promise(resolve=>setTimeout(resolve,0));}}
  if(normalized.length)await importRows(normalized,false);const stats={'新增':added,'更新':updated,'未变化':unchanged,'异常行':parsed.invalid,'重复番号':parsed.duplicates};await setMeta('lastSync',new Date().toISOString());await setMeta('lastSyncStats',stats);await setMeta('source','GitHub CSV');setStatus(`${allItems.length.toLocaleString()} 条`);
  $('managerStatus').textContent=`同步完成：上游读取 ${rows.length.toLocaleString()} 条；新增 ${added} 条，更新 ${updated} 条，未变化 ${unchanged} 条；无番号行 ${parsed.invalid} 条，重复番号 ${parsed.duplicates} 条。当前本地共 ${allItems.length.toLocaleString()} 条。`;
  await updateSyncReport(stats);b.textContent='同步完成';
