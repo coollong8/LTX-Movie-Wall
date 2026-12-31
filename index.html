@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111318">
+<title>LTX 电影墙</title>
+<style>
+:root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--panel2:#242832;--line:#303541;--text:#e8eaf0;--muted:#9ba3b2;--accent:#e2b65d;--green:#63c69a}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans SC",sans-serif}
+body{padding-bottom:env(safe-area-inset-bottom)}button,input,select{font:inherit}
+header{position:sticky;top:0;z-index:10;background:rgba(17,19,24,.96);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:12px max(12px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}.brand{font-size:19px;font-weight:800;letter-spacing:.4px}.brand small{font-size:10px;color:var(--muted);font-weight:500;margin-left:6px}
+.status{font-size:11px;color:var(--muted);white-space:nowrap}
+.tools{display:flex;gap:7px;margin-top:11px}.search{flex:1;min-width:0;background:#252a34;border:1px solid #373d49;border-radius:7px;padding:10px 12px;color:var(--text);outline:none}
+.btn{border:1px solid #424957;background:#252a34;color:var(--text);border-radius:7px;padding:9px 11px;font-size:12px;white-space:nowrap}.btn.primary{background:#8b6729;border-color:#a57d37;color:#fff}.btn:active{opacity:.75}
+.filters{display:flex;gap:7px;overflow:auto;padding:10px 0 1px;scrollbar-width:none}.filters::-webkit-scrollbar{display:none}.chip{border:1px solid #343a46;border-radius:20px;padding:6px 12px;color:#bbc1cc;font-size:12px;white-space:nowrap;background:#1c2028}.chip.active{color:#f0c979;border-color:#9a7535;background:#302719}
+main{padding:12px}.summary{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:11px;margin:1px 1px 12px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px 9px}
+.card{min-width:0;cursor:pointer}.poster{position:relative;width:100%;height:auto;aspect-ratio:auto;background:#171b22;border-radius:5px;overflow:visible;border:0}
+.poster img{width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:unset;object-position:center;display:block;background:#171b22;border:1px solid #2b303a;border-radius:5px}.poster .placeholder{width:100%;min-height:150px;aspect-ratio:3/4.2;display:flex;align-items:center;justify-content:center;color:#687181;font-size:12px;background:#242832;border:1px solid #2b303a;border-radius:5px}
+.rating{position:absolute;top:5px;right:5px;background:rgba(0,0,0,.78);color:#f4ca72;padding:3px 5px;border-radius:3px;font-size:10px}
+.code{font-size:12px;font-weight:700;color:#f0c979;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.title{font-size:11px;color:#d4d8e0;line-height:1.4;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:30px}
+.meta{font-size:10px;color:#8992a1;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filter-panel{display:none;background:#1b1e25;border:1px solid var(--line);border-radius:9px;padding:11px;margin:0 0 12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.filter-panel.show{display:grid}.filter-field{min-width:0;display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted)}.filter-field input,.filter-field select{width:100%;min-width:0;background:#252a34;border:1px solid #373d49;border-radius:6px;padding:8px;color:var(--text)}.filter-actions{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.sync-report{margin-top:10px;padding:10px;border-radius:7px;background:#222833;border:1px solid #343c49;font-size:12px;line-height:1.7;color:#d8deea}.sync-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}.sync-stat{background:#171b22;border-radius:6px;padding:8px}.sync-stat b{display:block;color:#f0c979;font-size:17px}.sync-stat span{font-size:10px;color:var(--muted)}.link-list{display:flex;flex-direction:column;gap:8px}.link-item{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px;background:#222833;border-radius:6px}.link-item a{flex:1;min-width:0;overflow-wrap:anywhere;color:#9dc7ff;text-decoration:none;font-size:11px}.link-item .btn{padding:6px 8px}#sentinel{height:30px;text-align:center;color:var(--muted);font-size:11px;padding:8px}
+.empty{padding:50px 15px;text-align:center;color:var(--muted);font-size:13px}
+footer{padding:16px;text-align:center;color:#727b8a;font-size:10px}
+dialog{width:min(94vw,560px);max-height:88vh;border:1px solid #424957;border-radius:12px;background:#1b1f27;color:var(--text);padding:0;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;padding:15px}.detail-cover{display:block;flex:0 0 112px;width:112px;height:auto;max-height:none;aspect-ratio:auto;object-fit:unset;object-position:center;align-self:flex-start;border-radius:5px;background:#171b22}.detail-info{min-width:0;flex:1}.detail-code{font-size:17px;font-weight:800;color:#f0c979}.detail-title{font-size:13px;line-height:1.5;margin-top:7px}.detail-rating{font-size:12px;color:#f0c979;margin-top:8px}
+.detail-body{padding:0 15px 15px}.field{display:grid;grid-template-columns:75px 1fr;gap:8px;padding:8px 0;border-top:1px solid #303541;font-size:12px;line-height:1.5}.field label{color:#8f98a8}.field span{overflow-wrap:anywhere}.field a{color:#9dc7ff;text-decoration:none}.actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 15px 15px}.close-row{display:flex;justify-content:flex-end;padding:10px 12px 0}
+.panel{display:none;position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:16px}.panel.show{display:flex}.panel-box{width:min(100%,440px);background:#1b1f27;border:1px solid #414958;border-radius:12px;padding:16px}.panel-box h3{margin:0 0 12px;font-size:16px}.panel-box p{font-size:12px;color:var(--muted);line-height:1.6}.panel-actions{display:flex;flex-wrap:wrap;gap:8px}.file-label{display:inline-block;border:1px solid #424957;background:#252a34;border-radius:7px;padding:9px 11px;font-size:12px}
+@media(min-width:650px){main{max-width:1050px;margin:auto}.grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 13px}.tools{max-width:1050px;margin:11px auto 0}.top,.filters{max-width:1050px;margin-left:auto;margin-right:auto}header{padding-left:20px;padding-right:20px}}
+@media(max-width:360px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 7px}.brand{font-size:17px}.btn{padding:9px 8px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small></div><div class="status" id="status">尚未导入数据</div></div>
+ <div class="tools"><input id="search" class="search" placeholder="搜索番号 / 片名 / 演员" autocomplete="off"><button class="btn" id="filterBtn" type="button">筛选</button><button class="btn" id="menuBtn" type="button" onclick="window.ltxOpenManager && window.ltxOpenManager()">数据管理</button></div>
+ <div class="filters">
+  <button class="chip active" data-sort="default">全部</button><button class="chip" data-sort="recent">最新收录</button><button class="chip" data-sort="date">发行日期</button><button class="chip" data-sort="rating">评分优先</button><button class="chip" data-sort="az">番号排序</button>
+ </div>
+</header>
+<div id="mw115-install-warning" style="display:none;margin:10px 12px;padding:10px 12px;border:1px solid #b7791f;border-radius:8px;background:#332713;color:#ffe0a3;font-size:12px;line-height:1.6">115检测脚本未运行：请在 X 浏览器用户脚本管理器中导入并启用“LTX_电影墙_115已下载检测.user.js”，并允许访问本地 file:// 页面。启用后刷新本页。</div>
+<main>
+ <div class="filter-panel" id="filterPanel">
+  <label class="filter-field">演员包含<input id="filterActor" type="text" placeholder="演员名称"></label>
+  <label class="filter-field">制作商包含<input id="filterMaker" type="text" placeholder="制作商"></label>
+  <label class="filter-field">发行日期起<input id="filterDateFrom" type="date"></label>
+  <label class="filter-field">发行日期止<input id="filterDateTo" type="date"></label>
+  <label class="filter-field">最低评分<input id="filterScore" type="number" min="0" max="10" step="0.1" placeholder="不限"></label>
+  <label class="filter-field">封面<select id="filterCover"><option value="all">全部</option><option value="yes">有封面</option><option value="no">无封面</option></select></label>
+  <label class="filter-field">下载链接<select id="filterLinks"><option value="all">全部</option><option value="yes">有下载链接</option><option value="no">无下载链接</option></select></label>
+  <div class="filter-actions"><button class="btn" id="resetFilters">重置筛选</button><button class="btn primary" id="applyFilters">应用筛选</button></div>
+ </div>
+ <div class="summary"><span id="count">0 条记录</span><span id="loaded">等待导入 CSV</span></div>
+ <section class="grid" id="grid"></section><div id="sentinel">导入 CSV 后显示影片</div>
+</main>
+<footer>本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
+<dialog id="detail"><div class="close-row"><button class="btn" id="closeDetail">关闭 ✕</button></div><div id="detailContent"></div></dialog>
+<div class="panel" id="manager"><div class="panel-box">
+ <h3>数据管理</h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
+ <div class="panel-actions">
+  <label class="file-label">导入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden></label>
+  <label class="file-label">导入 JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden></label>
+  <button class="btn primary" id="syncBtn">从 GitHub 同步</button>
+  <button class="btn" id="exportBtn">导出 JSON 备份</button>
+  <button class="btn" id="clearBtn">清空本地数据</button>
+  <button class="btn" id="closeManager" type="button" onclick="window.ltxCloseManager && window.ltxCloseManager()">关闭</button>
+ </div>
+ <p id="managerStatus">首次使用请导入 CSV，或点击“从 GitHub 同步”。数据保存在当前浏览器的 IndexedDB 中。</p><div class="sync-report" id="syncReport">上次同步：尚无记录</div>
+ </div></div>
+<script>
+'use strict';
+const CSV_URL='https://raw.githubusercontent.com/liqman/ltx-catalogue/main/data/ltx_catalogue.csv';
+const DB_NAME='ltx_movie_wall_v1', STORE='items', META='meta', PAGE_SIZE= sixty();
+function sixty(){return 60}
+const fields=['code','title','title_zh','actors','date','maker','cover','url','score','votes','links','shot','added_at','director'];
+let db, allItems=[], filtered=[], shown=0, sortMode='default', query='', observer, advanced={actor:'',maker:'',dateFrom:'',dateTo:'',score:'',cover:'all',links:'all'};
+const $=id=>document.getElementById(id);
+function setStatus(s){$('status').textContent=s}
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'code'});if(!d.objectStoreNames.contains(META))d.createObjectStore(META,{keyPath:'key'})};req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=()=>reject(req.error)})}
+function tx(store,mode='readonly'){return db.transaction(store,mode).objectStore(store)}
+function getAll(){return new Promise((resolve,reject)=>{const r=tx(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)})}
+function setMeta(key,value){return new Promise((resolve,reject)=>{const r=tx(META,'readwrite').put({key,value});r.onsuccess=resolve;r.onerror=()=>reject(r.error)})}
+function getMeta(key){return new Promise(resolve=>{const r=tx(META).get(key);r.onsuccess=()=>resolve(r.result?.value);r.onerror=()=>resolve(null)})}
+function parseCSV(text){
+ text=text.replace(/^\uFEFF/,'');let rows=[],row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const c=text[i],n=text[i+1];if(quoted){if(c==='"'&&n==='"'){cell+='"';i++}else if(c==='"')quoted=false;else cell+=c}else{if(c==='"'&&cell==='')quoted=true;else if(c===','){row.push(cell);cell=''}else if(c==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell=''}else cell+=c}}
+ if(cell.length||row.length){row.push(cell.replace(/\r$/,''));rows.push(row)}
+ const headers=(rows.shift()||[]).map(x=>x.trim());let invalid=0,duplicates=0;const byCode=new Map();
+ for(const r of rows){if(!r.some(x=>x.trim()))continue;const o={};headers.forEach((h,i)=>o[h]=(r[i]??'').trim());if(!o.code){invalid++;continue}const code=o.code.trim();if(byCode.has(code))duplicates++;byCode.set(code,{...o,code})}
+ return {rows:[...byCode.values()],invalid,duplicates};
+}
+async function importRows(rows,replace=false){
+ const store=tx(STORE,'readwrite');if(replace)store.clear();
+ for(const raw of rows){if(!raw.code)continue;const item={};fields.forEach(f=>item[f]=raw[f]??'');store.put(item)}
+ await new Promise((resolve,reject)=>{store.transaction.oncomplete=resolve;store.transaction.onerror=()=>reject(store.transaction.error)});
+ allItems=await getAll();refresh();
+}
+function refresh(){
+ filtered=allItems.filter(x=>{
+  if(query){const q=query.toLowerCase();if(![x.code,x.title,x.title_zh,x.actors,x.maker,x.director].some(v=>(v||'').toLowerCase().includes(q)))return false}
+  if(advanced.actor&&!String(x.actors||'').toLowerCase().includes(advanced.actor.toLowerCase()))return false;
+  if(advanced.maker&&!String(x.maker||'').toLowerCase().includes(advanced.maker.toLowerCase()))return false;
+  if(advanced.dateFrom&&(!x.date||x.date<advanced.dateFrom))return false;
+  if(advanced.dateTo&&(!x.date||x.date>advanced.dateTo))return false;
+  if(advanced.score!==''&&(parseFloat(x.score)||0)<Number(advanced.score))return false;
+  if(advanced.cover==='yes'&&!x.cover)return false;if(advanced.cover==='no'&&x.cover)return false;
+  if(advanced.links==='yes'&&!x.links)return false;if(advanced.links==='no'&&x.links)return false;
+  return true;
+ });
+ if(sortMode==='recent')filtered.sort((a,b)=>(b.added_at||'').localeCompare(a.added_at||''));
+ if(sortMode==='date')filtered.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ if(sortMode==='rating')filtered.sort((a,b)=>(parseFloat(b.score)||0)-(parseFloat(a.score)||0));
+ if(sortMode==='az')filtered.sort((a,b)=>(a.code||'').localeCompare(b.code||''));
+ shown=0;$('grid').innerHTML='';$('count').textContent=`${filtered.length.toLocaleString()} 条记录${filtered.length!==allItems.length?'（筛选后）':''}`;$('loaded').textContent=allItems.length?`资料库 ${allItems.length.toLocaleString()} 条`:'等待导入 CSV';renderMore();
+}
+function card(item){
+ const el=document.createElement('article');el.className='card';
+ const poster=document.createElement('div');poster.className='poster';
+ if(item.cover){const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.src=item.cover;img.alt=item.code;img.onerror=()=>{img.remove();poster.innerHTML='<div class="placeholder">封面暂不可用</div>'};poster.append(img)}else poster.innerHTML='<div class="placeholder">暂无封面</div>';
+ if(item.score){const rating=document.createElement('span');rating.className='rating';rating.textContent='★ '+item.score;poster.append(rating)}
+ const code=document.createElement('div');code.className='code';code.textContent=item.code;
+ const title=document.createElement('div');title.className='title';title.textContent=item.title_zh||item.title||'暂无片名';
+ const meta=document.createElement('div');meta.className='meta';meta.textContent=item.actors||item.date||'';
+ el.append(poster,code,title,meta);el.addEventListener('click',()=>showDetail(item));return el;
+}
+function renderMore(){
+ const end=Math.min(shown+PAGE_SIZE,filtered.length);const frag=document.createDocumentFragment();for(let i=shown;i<end;i++)frag.append(card(filtered[i]));$('grid').append(frag);shown=end;
+ $('sentinel').textContent=shown<filtered.length?'向下滚动加载更多':(filtered.length?'已显示全部记录':'没有找到匹配记录');
+ if(!filtered.length)$('grid').innerHTML='<div class="empty">没有记录。请导入 CSV，或调整搜索条件。</div>';
+}
+function splitLinks(value){const raw=String(value||'').trim();if(!raw)return[];const re=/(?:ed2k:\/\/|magnet:\?|https?:\/\/)/gi;const starts=[...raw.matchAll(re)].map(m=>m.index);if(!starts.length)return[raw];return starts.map((start,i)=>raw.slice(start,starts[i+1]??raw.length).trim().replace(/[;,\s]+$/,'')).filter(Boolean)}
+function showDetail(x){
+ const root=$('detailContent');root.innerHTML='';
+ const head=document.createElement('div');head.className='detail-head';
+ const img=document.createElement('img');img.className='detail-cover';img.src=x.cover||'';img.alt=x.code;img.onerror=()=>img.style.visibility='hidden';
+ const info=document.createElement('div');info.className='detail-info';
+ const code=document.createElement('div');code.className='detail-code';code.textContent=x.code;
+ const title=document.createElement('div');title.className='detail-title';title.textContent=x.title_zh||x.title||'暂无片名';
+ const rating=document.createElement('div');rating.className='detail-rating';rating.textContent=x.score?`★ ${x.score}　${x.votes||0} 人评分`:'暂无评分';
+ info.append(code,title,rating);head.append(img,info);root.append(head);
+ const body=document.createElement('div');body.className='detail-body';
+ const labels={code:'番号',title:'原始片名',title_zh:'中文片名',actors:'演员',date:'发行日期',maker:'制作商',cover:'封面地址',url:'详情页',score:'评分',votes:'评分人数',links:'下载链接',shot:'截图',added_at:'收录日期',director:'导演'};
+ for(const f of fields){const row=document.createElement('div');row.className='field';const lab=document.createElement('label');lab.textContent=labels[f]||f;const val=document.createElement('span');
+  if(f==='links'&&x[f]){const list=document.createElement('div');list.className='link-list';splitLinks(x[f]).forEach((link,i)=>{const item=document.createElement('div');item.className='link-item';const a=document.createElement('a');a.href=link;a.textContent=`下载链接 ${i+1}：${link}`;a.target='_blank';a.rel='noopener';const copy=document.createElement('button');copy.className='btn';copy.textContent='复制';copy.onclick=async()=>{try{await navigator.clipboard.writeText(link);copy.textContent='已复制'}catch(e){prompt('复制链接',link)}};item.append(a,copy);list.append(item)});val.append(list)}
+  else if(['url','shot','cover'].includes(f)&&x[f]){const a=document.createElement('a');a.href=x[f];a.textContent=x[f];a.target='_blank';a.rel='noopener';val.append(a)}
+  else val.textContent=x[f]||'—';row.append(lab,val);body.append(row)
+ }
+ root.append(body);const actions=document.createElement('div');actions.className='actions';
+ if(x.url){const open=document.createElement('button');open.className='btn';open.textContent='打开详情页';open.onclick=()=>window.open(x.url,'_blank');actions.append(open)}
+ root.append(actions);$('detail').showModal();
+}
+$('closeDetail').onclick=()=>$('detail').close();
+window.ltxOpenManager=()=>{const p=document.getElementById('manager');if(p)p.classList.add('show');if(typeof updateSyncReport==='function')updateSyncReport()};window.ltxCloseManager=()=>{const p=document.getElementById('manager');if(p)p.classList.remove('show')};$('menuBtn').addEventListener('click',window.ltxOpenManager);$('closeManager').addEventListener('click',window.ltxCloseManager);
+$('manager').addEventListener('click',e=>{if(e.target===$('manager'))$('manager').classList.remove('show')});
+$('search').addEventListener('input',e=>{query=e.target.value.trim();refresh()});
+$('filterBtn').onclick=()=>$('filterPanel').classList.toggle('show');
+$('applyFilters').onclick=()=>{advanced={actor:$('filterActor').value.trim(),maker:$('filterMaker').value.trim(),dateFrom:$('filterDateFrom').value,dateTo:$('filterDateTo').value,score:$('filterScore').value.trim(),cover:$('filterCover').value,links:$('filterLinks').value};refresh();$('filterPanel').classList.remove('show')};
+$('resetFilters').onclick=()=>{['filterActor','filterMaker','filterDateFrom','filterDateTo','filterScore'].forEach(id=>$(id).value='');$('filterCover').value='all';$('filterLinks').value='all';advanced={actor:'',maker:'',dateFrom:'',dateTo:'',score:'',cover:'all',links:'all'};refresh()};
+async function updateSyncReport(extra=null){const last=await getMeta('lastSync');const stats=extra||await getMeta('lastSyncStats');const report=$('syncReport');report.innerHTML='';const title=document.createElement('div');title.textContent='上次同步：'+(last?new Date(last).toLocaleString():'尚无记录');report.append(title);if(stats){const d=document.createElement('div');d.className='sync-stats';for(const [label,value] of Object.entries(stats)){const cell=document.createElement('div');cell.className='sync-stat';const b=document.createElement('b');b.textContent=Number(value).toLocaleString();const span=document.createElement('span');span.textContent=label;cell.append(b,span);d.append(cell)}report.append(d)}}
+$('manager').addEventListener('transitionend',()=>updateSyncReport());
+
+document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));b.classList.add('active');sortMode=b.dataset.sort;refresh()});
+$('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const parsed=parseCSV(await f.text());await importRows(parsed.rows,true);await setMeta('source','local CSV');setStatus(`${allItems.length.toLocaleString()} 条`);$('managerStatus').textContent=`导入完成：${allItems.length.toLocaleString()} 条记录；无番号行 ${parsed.invalid} 条，重复番号 ${parsed.duplicates} 条已合并。14 个字段全部保留。`;$('manager').classList.remove('show')}catch(err){alert('CSV 导入失败：'+err.message)}e.target.value=''};
+$('jsonFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data))throw Error('JSON 顶层必须是数组');await importRows(data,true);setStatus(`${allItems.length.toLocaleString()} 条`);$('managerStatus').textContent='JSON 导入完成';$('manager').classList.remove('show')}catch(err){alert('JSON 导入失败：'+err.message)}e.target.value=''};
+$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(allItems,null,2)],{type:'application/json;charset=utf-8'});download(blob,'ltx_catalogue_backup.json')};
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
+$('clearBtn').onclick=async()=>{if(!confirm('确定清空本地全部影片数据？此操作不可撤销。'))return;const s=tx(STORE,'readwrite');s.clear();s.transaction.oncomplete=async()=>{allItems=[];refresh();setStatus('尚未导入数据');$('managerStatus').textContent='本地数据已清空'}};
+$('syncBtn').onclick=async()=>{const b=$('syncBtn');b.disabled=true;b.textContent='正在下载 CSV…';$('managerStatus').textContent='正在连接 GitHub 并读取最新 CSV，请保持页面打开。';try{
+ const res=await fetch(CSV_URL,{cache:'no-store'});if(!res.ok)throw Error(`GitHub 返回 ${res.status}`);const text=await res.text();const parsed=parseCSV(text);const rows=parsed.rows;if(!rows.length)throw Error('CSV 没有读取到有效记录');
+ const existing=new Map(allItems.map(x=>[x.code,x]));let added=0,updated=0,unchanged=0;const normalized=[];
+ for(const raw of rows){const item={};fields.forEach(f=>item[f]=raw[f]??'');const old=existing.get(item.code);if(!old){added++;normalized.push(item)}else{const changed=fields.some(f=>String(old[f]??'')!==String(item[f]??''));if(changed){updated++;normalized.push(item)}else unchanged++}}
+ if(normalized.length)await importRows(normalized,false);const stats={'新增':added,'更新':updated,'未变化':unchanged,'异常行':parsed.invalid,'重复番号':parsed.duplicates};await setMeta('lastSync',new Date().toISOString());await setMeta('lastSyncStats',stats);await setMeta('source','GitHub CSV');setStatus(`${allItems.length.toLocaleString()} 条`);
+ $('managerStatus').textContent=`同步完成：上游读取 ${rows.length.toLocaleString()} 条；新增 ${added} 条，更新 ${updated} 条，未变化 ${unchanged} 条；无番号行 ${parsed.invalid} 条，重复番号 ${parsed.duplicates} 条。当前本地共 ${allItems.length.toLocaleString()} 条。`;
+ await updateSyncReport(stats);b.textContent='同步完成';
+ }catch(err){$('managerStatus').textContent='同步失败：'+err.message+'。本次不会清空现有资料，可稍后重试或导入 CSV。';b.textContent='同步失败'}finally{b.disabled=false;setTimeout(()=>b.textContent='从 GitHub 同步',2500)}};
+if('IntersectionObserver' in window){const sentinelObserver=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&shown<filtered.length)renderMore()},{rootMargin:'500px'});sentinelObserver.observe($('sentinel'));}else{$('sentinel').addEventListener('click',()=>{if(shown<filtered.length)renderMore()});}
+(async()=>{try{await openDB();allItems=await getAll();await updateSyncReport();refresh();if(allItems.length){setStatus(`${allItems.length.toLocaleString()} 条`);$('loaded').textContent=`本地已有 ${allItems.length.toLocaleString()} 条记录`}else setStatus('尚未导入数据')}catch(e){setStatus('本地数据库不可用');$('sentinel').textContent='当前浏览器不支持 IndexedDB'}})();
+setTimeout(()=>{if(document.documentElement.dataset.ltx115Script!=='loaded'){const w=document.getElementById('mw115-install-warning');if(w)w.style.display='block'}},1800);
+</script>
+</body>
+</html>
