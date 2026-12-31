@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>LTX 电影墙 v1.4.2</title>
+<title>LTX 电影墙 v1.4.3</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--panel2:#242832;--line:#303541;--text:#e8eaf0;--muted:#9ba3b2;--accent:#e2b65d;--green:#63c69a}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans SC",sans-serif}
@@ -35,7 +35,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
 </head>
 <body>
 <header>
- <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.4.2</span></div><div class="status" id="status">尚未导入数据</div></div>
+ <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.4.3</span></div><div class="status" id="status">尚未导入数据</div></div>
  <div class="tools"><input id="search" class="search" placeholder="搜索番号 / 片名 / 演员" autocomplete="off"><button class="btn" id="filterBtn" type="button">筛选</button><button class="btn" id="menuBtn" type="button" onclick="window.ltxOpenManager && window.ltxOpenManager()">数据管理</button></div>
  <div class="filters">
   <button class="chip active" data-sort="default">全部</button><button class="chip" data-sort="recent">最新收录</button><button class="chip" data-sort="date">发行日期</button><button class="chip" data-sort="rating">评分优先</button><button class="chip" data-sort="az">番号排序</button>
@@ -56,10 +56,10 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
  <div class="summary"><span id="count">0 条记录</span><span id="loaded">等待导入 CSV</span></div>
  <section class="grid" id="grid"></section><div id="sentinel">导入 CSV 后显示影片</div>
 </main>
-<footer>LTX 电影墙 v1.4.2 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
+<footer>LTX 电影墙 v1.4.3 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
 <dialog id="detail"><div class="close-row"><button class="btn" id="closeDetail">关闭 ✕</button></div><div id="detailContent"></div></dialog>
 <div class="panel" id="manager"><div class="panel-box">
- <h3>数据管理 <span class="version">v1.4.2</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
+ <h3>数据管理 <span class="version">v1.4.3</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
  <div class="panel-actions">
   <label class="file-label">导入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden></label>
   <label class="file-label">导入 JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden></label>
@@ -82,7 +82,7 @@ function setStatus(s){$('status').textContent=s}
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'code'});if(!d.objectStoreNames.contains(META))d.createObjectStore(META,{keyPath:'key'})};req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=()=>reject(req.error)})}
 function tx(store,mode='readonly'){return db.transaction(store,mode).objectStore(store)}
 async function getAll(){
- // 分批读取：先只取主键，再按主键范围取值，避免一次性克隆整个大数据库。
+ // v1.4.3：每批先读取最多100个主键，再逐个按主键读取记录，避免范围 getAll 在尾批挂起。
  const output=[];
  let lastKey=null,batchNo=0;
  while(true){
@@ -91,23 +91,28 @@ async function getAll(){
    const transaction=db.transaction([STORE],'readonly');
    const store=transaction.objectStore(STORE);
    const range=lastKey===null?undefined:IDBKeyRange.lowerBound(lastKey,true);
-   const keyRequest=store.getAllKeys(range,100);
+   $('managerStatus').textContent='正在读取第 '+(batchNo+1)+' 批主键（已读取 '+output.length.toLocaleString()+' 条）…';
    const timer=setTimeout(()=>{
+    const stage=keys.length?'逐条读取记录':'读取主键';
+    $('managerStatus').textContent='读取停滞：第 '+(batchNo+1)+' 批'+stage+'超过10秒（已读取 '+output.length.toLocaleString()+' 条）。请保留本地数据。';
     try{transaction.abort()}catch(e){}
-    finish(new Error('第 '+(batchNo+1)+' 批本地记录读取超时（已读取 '+output.length.toLocaleString()+' 条）。现有数据未清除，请保留页面状态。'));
-   },20000);
+    finish(new Error('第 '+(batchNo+1)+' 批'+stage+'超时，已读取 '+output.length.toLocaleString()+' 条。现有数据未清除。'));
+   },10000);
    function finish(error,value){
     if(settled)return;
     settled=true;clearTimeout(timer);
     if(error)reject(error);else resolve(value);
    }
+   const keyRequest=store.getAllKeys(range,100);
    keyRequest.onsuccess=()=>{
     keys=keyRequest.result||[];
     if(!keys.length)return;
-    const valueRange=IDBKeyRange.bound(keys[0],keys[keys.length-1]);
-    const valueRequest=store.getAll(valueRange);
-    valueRequest.onsuccess=()=>{values=valueRequest.result||[]};
-    valueRequest.onerror=()=>finish(valueRequest.error||new Error('读取记录内容失败'));
+    $('managerStatus').textContent='正在读取第 '+(batchNo+1)+' 批记录：'+output.length.toLocaleString()+' 条已完成，当前批 '+keys.length+' 条…';
+    keys.forEach(key=>{
+     const request=store.get(key);
+     request.onsuccess=()=>{if(request.result)values.push(request.result)};
+     request.onerror=()=>finish(request.error||new Error('按主键读取记录失败'));
+    });
    };
    keyRequest.onerror=()=>finish(keyRequest.error||new Error('读取本地主键失败'));
    transaction.oncomplete=()=>finish(null,{keys,values});
@@ -116,7 +121,7 @@ async function getAll(){
   });
   if(!result.keys.length)break;
   if(result.values.length!==result.keys.length)throw new Error('第 '+(batchNo+1)+' 批主键与记录数量不一致：'+result.keys.length+'/'+result.values.length+'。数据未清除。');
-  output.push(...result.values);
+  for(const item of result.values)output.push(item);
   lastKey=result.keys[result.keys.length-1];
   batchNo++;
   $('managerStatus').textContent='正在分批读取本地记录：'+output.length.toLocaleString()+' 条';
