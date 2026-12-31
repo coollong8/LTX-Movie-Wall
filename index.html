@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>LTX 电影墙 v1.3.9</title>
+<title>LTX 电影墙 v1.4.0</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--panel2:#242832;--line:#303541;--text:#e8eaf0;--muted:#9ba3b2;--accent:#e2b65d;--green:#63c69a}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans SC",sans-serif}
@@ -35,7 +35,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
 </head>
 <body>
 <header>
- <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.3.9</span></div><div class="status" id="status">尚未导入数据</div></div>
+ <div class="top"><div class="brand">LTX 电影墙 <small>CATALOGUE</small><span class="version" id="buildVersion">v1.4.0</span></div><div class="status" id="status">尚未导入数据</div></div>
  <div class="tools"><input id="search" class="search" placeholder="搜索番号 / 片名 / 演员" autocomplete="off"><button class="btn" id="filterBtn" type="button">筛选</button><button class="btn" id="menuBtn" type="button" onclick="window.ltxOpenManager && window.ltxOpenManager()">数据管理</button></div>
  <div class="filters">
   <button class="chip active" data-sort="default">全部</button><button class="chip" data-sort="recent">最新收录</button><button class="chip" data-sort="date">发行日期</button><button class="chip" data-sort="rating">评分优先</button><button class="chip" data-sort="az">番号排序</button>
@@ -56,10 +56,10 @@ dialog::backdrop{background:rgba(0,0,0,.75)}.detail-head{display:flex;gap:13px;p
  <div class="summary"><span id="count">0 条记录</span><span id="loaded">等待导入 CSV</span></div>
  <section class="grid" id="grid"></section><div id="sentinel">导入 CSV 后显示影片</div>
 </main>
-<footer>LTX 电影墙 v1.3.9 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
+<footer>LTX 电影墙 v1.4.0 · 本地资料库 · 数据来自 ltx-catalogue · 115下载状态由配套脚本检测</footer>
 <dialog id="detail"><div class="close-row"><button class="btn" id="closeDetail">关闭 ✕</button></div><div id="detailContent"></div></dialog>
 <div class="panel" id="manager"><div class="panel-box">
- <h3>数据管理 <span class="version">v1.3.9</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
+ <h3>数据管理 <span class="version">v1.4.0</span></h3><p>支持完整导入 CSV（14 个字段）或 JSON 备份。GitHub 同步会读取公开 CSV，并按番号合并更新。</p>
  <div class="panel-actions">
   <label class="file-label">导入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden></label>
   <label class="file-label">导入 JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden></label>
@@ -177,11 +177,23 @@ async function importRows(rows,replace=false){
  $('managerStatus').textContent='影片列表刷新完成：'+allItems.length.toLocaleString()+' 条记录。';
 }
 async function refreshAfterImport(){
- const source=allItems,result=[];
+ const source=allItems;
+ const hasFilters=!!(query||advanced.actor||advanced.maker||advanced.dateFrom||advanced.dateTo||advanced.score!==''||advanced.cover!=='all'||advanced.links!=='all');
+ // 首次导入且没有筛选条件时，不再逐条扫描全部记录；直接显示本地数据首批，避免大 CSV 在尾段卡住。
+ if(!hasFilters){
+  filtered=source.slice();
+  $('managerStatus').textContent='资料整理完成：'+filtered.length.toLocaleString()+' 条，正在分批显示影片…';
+  shown=0;$('grid').innerHTML='';
+  $('count').textContent=filtered.length.toLocaleString()+' 条记录';
+  $('loaded').textContent=filtered.length?'资料库 '+filtered.length.toLocaleString()+' 条':'等待导入 CSV';
+  await renderMoreInChunks();
+  return;
+ }
+ const result=[];
  const q=String(query||'').toLowerCase();
  const actor=String(advanced.actor||'').toLowerCase();
  const maker=String(advanced.maker||'').toLowerCase();
- const total=source.length,batchSize=250;
+ const total=source.length,batchSize=50;
  for(let base=0;base<total;base+=batchSize){
   const end=Math.min(base+batchSize,total);
   for(let i=base;i<end;i++){
@@ -289,12 +301,12 @@ function renderMore(){
 async function renderMoreInChunks(){
  const end=Math.min(PAGE_SIZE,filtered.length);
  $('sentinel').textContent=filtered.length?'正在显示首批影片…':'没有找到匹配记录';
- for(let base=0;base<end;base+=10){
-  const stop=Math.min(base+10,end),frag=document.createDocumentFragment();
+ for(let base=0;base<end;base+=5){
+  const stop=Math.min(base+5,end),frag=document.createDocumentFragment();
   for(let i=base;i<stop;i++)frag.append(card(filtered[i]));
   $('grid').append(frag);shown=stop;
   $('managerStatus').textContent='正在显示影片：'+shown.toLocaleString()+'/'+filtered.length.toLocaleString();
-  await new Promise(resolve=>setTimeout(resolve,0));
+  await new Promise(resolve=>setTimeout(resolve,16));
  }
  $('sentinel').textContent=shown<filtered.length?'向下滚动加载更多':(filtered.length?'已显示全部记录':'没有找到匹配记录');
  if(!filtered.length)$('grid').innerHTML='<div class="empty">没有记录。请导入 CSV，或调整搜索条件。</div>';
